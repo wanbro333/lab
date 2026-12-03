@@ -5,6 +5,8 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+
+#供货商数据模型
 class Supplier(models.Model):
     code = models.CharField("供应商编码", max_length=40, unique=True)
     name = models.CharField("供应商名称", max_length=150)
@@ -24,6 +26,7 @@ class Supplier(models.Model):
     def __str__(self):
         return f"{self.code} · {self.name}"
 
+#采购单数据模型
 class PurchaseOrder(models.Model):
     class Status(models.TextChoices):
         DRAFT = "draft", "草稿"
@@ -87,6 +90,7 @@ class PurchaseOrder(models.Model):
     def __str__(self):
         return self.code
 
+#一张采购单对应的多条采购明细的数据模型。
 class PurchaseOrderLine(models.Model):
     order = models.ForeignKey(
         "procurement.PurchaseOrder",
@@ -161,6 +165,7 @@ class PurchaseOrderLine(models.Model):
     def __str__(self):
         return f"{self.order.code} / 第{self.line_no}行"
 
+#收货单数据模型
 class Receipt(models.Model):
     class Status(models.TextChoices):
         DRAFT = "draft", "草稿"
@@ -224,6 +229,7 @@ class Receipt(models.Model):
     def __str__(self):
         return self.code
 
+#收货明细数据模型
 class ReceiptLine(models.Model):
     receipt = models.ForeignKey(
         "procurement.Receipt",

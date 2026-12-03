@@ -14,7 +14,7 @@ const router = createRouter({
       path: '/inventory',
       name: 'inventory',
       component: () => import('@/views/InventoryView.vue'),
-      meta: { title: '器材与材料', requiresAuth: true },
+      meta: { title: '库存查询', requiresAuth: true },
     },
     {
       path: '/procurement',
@@ -22,9 +22,10 @@ const router = createRouter({
       meta: { title: '采购管理', module: 'procurement' },
     },
     {
-      path: '/receipts',
-      component: () => import('@/views/ModuleView.vue'),
-      meta: { title: '收货入库', module: 'receipts' },
+      path: '/inbound',
+      alias: '/receipts',
+      component: () => import('@/views/InboundView.vue'),
+      meta: { title: '入库登记', requiresAuth: true },
     },
     {
       path: '/assistant',

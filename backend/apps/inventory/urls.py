@@ -1,4 +1,9 @@
 from django.urls import path
-from .views import items
+from . import views
 
-urlpatterns = [path("items/", items, name="items")]
+urlpatterns = [
+    path("items/", views.items, name="items"),
+    path("stock/", views.stock, name="stock"),
+    path("locations/", views.locations, name="inventory-locations"),
+    path("inbound/", views.inbound, name="inventory-inbound"),
+]

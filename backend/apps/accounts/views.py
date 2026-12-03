@@ -15,6 +15,7 @@ def user_data(user):
             "username": user.username,
             "display_name": user.display_name or user.username,
             "is_staff": user.is_staff,
+            "can_record_inbound": user.has_perm("inventory.record_inbound"),
         },
     }
 

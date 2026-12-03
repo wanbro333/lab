@@ -1,6 +1,6 @@
 # 架构与代码阅读路线
 
-更新日期：2026-11-14。业务目标与 ER 关系见 [总体指引](00-project-guide.md)，实际完成范围见 [开发进度](11-development-status.md)。
+更新日期：2026-11-30。业务目标与 ER 关系见 [总体指引](00-project-guide.md)，实际完成范围见 [开发进度](11-development-status.md)。
 
 ## 1. 为什么这样搭
 
@@ -70,13 +70,13 @@ Vue 的权限按钮只帮助操作；真正的权限由 Django 每次请求检�
 
 - `accounts.User` 继承 Django `AbstractUser`，只补充 `display_name`，从初始迁移就设置 `AUTH_USER_MODEL`，方便将来扩展。
 - `inventory.Item` 保存基础台账字段，数量为 Decimal；数据库同时约束唯一编号和非负数量。
-- `inventory.StorageLocation` 保存库位；`StockBatch` 保存收货产生的批次及当前余额；`StockMovement` 保存采购入库流水。
+- `inventory.StorageLocation` 保存库位；`StockBatch` 保存期初、后续登记和采购收货产生的批次及当前余额；`StockMovement` 保存采购入库流水。
 - `procurement` 包含供应商、采购单/明细、收货单/明细。批准与确认入库统一调用 `services.py`，表单校验放 `forms.py`，后台动作和修改权限放 `admin.py`。
 - 匿名用户看首页／规划页；登录成员可查物品；`is_staff` 用户可以新增；开发管理员可进 Admin。
 - 批准和确认入库分别检查 `approve_purchaseorder`、`post_receipt` 自定义权限，同时要求对应模型修改权限；入库后的批次和流水在后台只读。
 - `is_staff` 是后台访问资格，**不是最终教师／项目负责人业务角色**。角色矩阵、科研项目和多实验室隔离尚未实现；当前已有单级批准权限。
 
-当前 Item 的数量、文本位置和有效期仍供基础台账页面使用。新库存已经按批次保存，但汇总查询与旧台账期初迁移尚未实现；下一步应统一数据来源，再扩展借还和设备逐台管理。
+手工登记通过 `inventory.services.record_inbound` 写批次，需 `inventory.record_inbound` 权限。查询通过 `inventory.selectors.stock_page` 汇总批次余额。旧 Item 台账供期初核对。页面、HTTP、事务和查询的调用图见 [简化入库](12-simple-inventory.md#写入和查询怎样连接)。
 
 ## 5. 后续模块接入方法
 

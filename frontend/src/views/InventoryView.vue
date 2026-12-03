@@ -1,10 +1,13 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { listItems } from '@/api/inventory'
+import { listStock, listLocations } from '@/api/inventory'
 import { auth } from '@/stores/auth'
 import AppIcon from '@/components/AppIcon.vue'
 import ItemForm from '@/components/ItemForm.vue'
 const kind = ref('')
+const locationId = ref('')
+const locations = ref([])
+const locationsError = ref('')
 const query = ref('')
 const page = ref(1)
 const data = ref({ count: 0, results: [], page_size: 20 })
@@ -19,7 +22,12 @@ async function load(reset = false) {
   busy.value = true
   error.value = ''
   try {
-    const result = await listItems({ kind: kind.value, q: query.value, page: page.value })
+    const result = await listStock({
+      kind: kind.value,
+      q: query.value,
+      page: page.value,
+      location_id: locationId.value,
+    })
     if (current === sequence) data.value = result
   } catch (e) {
     if (current === sequence) {
@@ -47,16 +55,26 @@ async function saved(item) {
   success.value = `已保存 ${item.code} · ${item.name}`
   query.value = item.code
   kind.value = ''
+  locationId.value = ''
   await load(true)
 }
-onMounted(() => load())
+async function loadLocations() {
+  locationsError.value = ''
+  try {
+    locations.value = (await listLocations()).results
+  } catch (e) {
+    locationsError.value = e.message
+  }
+}
+onMounted(() => {
+  load()
+  loadLocations()
+})
 </script>
 <template>
   <div class="page-heading">
     <div>
-      <span class="eyebrow">INVENTORY</span>
-      <h1>器材与材料</h1>
-      <p>统一登记物品，快速找到实验所需。</p>
+      <h1>库存查询</h1>
     </div>
     <button v-if="auth.user?.is_staff" class="button" @click="toggleForm">
       <AppIcon name="plus" />
@@ -83,16 +101,25 @@ onMounted(() => load())
         </button>
       </div>
       <form class="search-form" role="search" @submit.prevent="load(true)">
-        <AppIcon name="search" />
+        <select v-model="locationId" aria-label="筛选库位" @change="load(true)">
+          <option value="">全部库位</option>
+          <option v-for="loc in locations" :key="loc.id" :value="loc.id">
+            {{ loc.code }} · {{ loc.name }}
+          </option>
+        </select>
         <input
           v-model="query"
           aria-label="搜索物品"
-          placeholder="搜索名称、编号或位置"
+          placeholder="搜索物品名称或编号"
           maxlength="100"
         />
         <button class="button secondary small" :disabled="busy">搜索</button>
       </form>
     </div>
+    <p v-if="locationsError" class="alert error">
+      库位读取失败。
+      <button class="text-button" @click="loadLocations">重试</button>
+    </p>
     <p v-if="error" class="alert error" role="alert">
       {{ error }}
       <button class="text-button" @click="load()">重试</button>
@@ -105,14 +132,13 @@ onMounted(() => load())
             <th>物品 / 编号</th>
             <th>类型</th>
             <th>规格</th>
-            <th class="numeric">初始数量</th>
-            <th>位置</th>
-            <th>有效期至</th>
+            <th class="numeric">{{ locationId ? '该库位数量' : '总在库量' }}</th>
+            <th>库位存放</th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="busy">
-            <td colspan="6" class="table-empty">正在读取物品…</td>
+            <td colspan="5" class="table-empty">正在读取库存…</td>
           </tr>
           <template v-else>
             <tr v-for="item in data.results" :key="item.id">
@@ -128,17 +154,21 @@ onMounted(() => load())
               <td>{{ item.specification || '—' }}</td>
               <td class="numeric">
                 <strong>
-                  {{ Number(item.quantity).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) }}
+                  {{ item.stock_quantity }}
                 </strong>
                 <span class="muted">{{ item.unit }}</span>
               </td>
-              <td>{{ item.location || '未登记' }}</td>
-              <td>{{ item.expires_on || '—' }}</td>
+              <td>
+                <div v-for="loc in item.locations" :key="loc.id">
+                  {{ loc.code }} · {{ loc.name }}：{{ loc.quantity }} {{ item.unit }}
+                </div>
+                <span v-if="!item.locations.length">暂无入库记录</span>
+              </td>
             </tr>
             <tr v-if="!data.results.length && !error">
-              <td colspan="6" class="table-empty">
+              <td colspan="5" class="table-empty">
                 {{
-                  query || kind
+                  query || kind || locationId
                     ? '没有符合条件的物品，请调整筛选。'
                     : '还没有物品。管理员可点击“新增物品”开始登记。'
                 }}
@@ -159,7 +189,4 @@ onMounted(() => load())
       </div>
     </div>
   </section>
-  <p class="page-note">
-    当前提供基础台账。名称含“示例”的记录仅用于演示；数量尚未关联采购、领用与归还流水。
-  </p>
 </template>
