@@ -12,8 +12,6 @@ const form = reactive({
   specification: '',
   unit: '台',
   quantity: '0',
-  location: '',
-  expires_on: '',
 })
 async function submit() {
   if (busy.value) return
@@ -21,10 +19,7 @@ async function submit() {
   error.value = ''
   errors.value = {}
   try {
-    const item = await createItem({
-      ...form,
-      expires_on: form.kind === 'material' ? form.expires_on || null : null,
-    })
+    const item = await createItem({ ...form })
     emit('saved', item)
   } catch (e) {
     error.value = e.message
@@ -44,7 +39,7 @@ const message = (field) => (errors.value[field] || []).map((e) => e.message).joi
       </div>
       <button class="text-button" @click="emit('cancel')" :disabled="busy">取消</button>
     </div>
-    <p class="muted">登记基础资料与初始数量。领用、归还和库存流水将在后续版本开放。</p>
+    <p class="muted">保存物品档案后，在「入库登记」选择库位并填写数量。</p>
     <form @submit.prevent="submit">
       <div class="form-grid">
         <label>
@@ -76,29 +71,6 @@ const message = (field) => (errors.value[field] || []).map((e) => e.message).joi
           <span class="required">*</span>
           <input v-model="form.unit" required maxlength="16" placeholder="台、个、根" />
           <span class="field-error">{{ message('unit') }}</span>
-        </label>
-        <label>
-          初始数量
-          <span class="required">*</span>
-          <input
-            v-model="form.quantity"
-            type="number"
-            min="0"
-            max="99999999.99"
-            step="0.01"
-            required
-          />
-          <span class="field-error">{{ message('quantity') }}</span>
-        </label>
-        <label>
-          存放位置
-          <input v-model="form.location" maxlength="120" placeholder="房间 · 柜号" />
-          <span class="field-error">{{ message('location') }}</span>
-        </label>
-        <label v-if="form.kind === 'material'">
-          有效期至
-          <input v-model="form.expires_on" type="date" />
-          <span class="field-error">{{ message('expires_on') }}</span>
         </label>
       </div>
       <p v-if="error" class="alert error" role="alert">{{ error }}</p>

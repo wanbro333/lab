@@ -13,10 +13,11 @@
 | POST | `/api/auth/logout/` | CSRF 必需；销毁当前 Session |
 | GET | `/api/inventory/items/` | 需要登录；查询列表 |
 | POST | `/api/inventory/items/` | 登录且 `is_staff`；新增物品，成功 201 |
+| GET | `/api/inventory/stock/` | 登录，按物品汇总，支持库位筛选与分页 |
+| GET | `/api/inventory/locations/` | 登录，返回库位与启用状态 |
+| POST | `/api/inventory/inbound/` | `inventory.record_inbound`、CSRF；期初或后续入库，新建 201，重复确认 200 |
 
-截至 2026-11-14，采购、收货、批准、确认入库已经有 Admin 与业务服务，但尚未提供对应 HTTP API。当前全局 URL 仍只接入健康、账号和物品台账接口；不能因为后台能操作就假定 Vue 已能调用。
-
-物品详情／更新／删除、真实库存汇总与流水查询、供应商／库位维护、领用／归还、采购、收货、AI 接口留待对应任务设计。接口接入时复用 `procurement/services.py`，不绕过服务直接更新单据状态或库存。完成范围见 [开发进度](11-development-status.md)。
+登录成员均可查询库存。`GET /api/inventory/items/` 的 `quantity` 是旧台账数量；读当前在库量应调用 `GET /api/inventory/stock/`，取 `stock_quantity`。简化入库的请求示例、筛选和重试规则见 [库存接口与批次字段](12-simple-inventory.md#批次字段与接口)。采购审批与收货单确认继续通过 Admin 调用采购服务。
 
 ## 登录及 Cookie
 
@@ -27,7 +28,7 @@
 `me` 和成功登录返回：
 
 ```json
-{"authenticated": true, "user": {"username": "lab_dev", "display_name": "开发管理员", "is_staff": true}}
+{"authenticated": true, "user": {"username": "lab_dev", "display_name": "开发管理员", "is_staff": true, "can_record_inbound": true}}
 ```
 
 未登录返回 `{"authenticated": false, "user": null}`。所有写请求携带 `X-CSRFToken` 与同源 Cookie；登录会轮换 CSRF token，所以客户端在每次写操作前重新获取。项目已在 `api/client.js` 封装，不在业务组件里重复实现。
@@ -68,7 +69,7 @@
 | 400 | JSON、字段或查询参数不合法 |
 | 401 | 未登录／登录凭据不正确 |
 | 403 | 没有写入权限或 CSRF 失败 |
-| 409 | 并发写入造成编号冲突；普通重复编号通常在 Form 阶段返回 400 |
+| 409 | 重复期初、入库请求编号与内容冲突，或并发新增档案编号冲突 |
 | 405 | 方法不支持；由 Django 返回，前端需容忍非 JSON 错误体 |
 | 503 | 健康检查发现数据库不可用 |
 

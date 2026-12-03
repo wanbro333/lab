@@ -1,11 +1,14 @@
 from django.db import IntegrityError, transaction
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 
 from apps.core.http import api_error, authenticated, parse_json
-from .forms import ItemForm
-from .models import Item
+from .forms import ItemForm, StockFilterForm
+from .models import Item, StorageLocation
+from .selectors import stock_page
+from .services import InboundConflict, record_inbound
 
 
 def serialize_item(item):
@@ -20,6 +23,41 @@ def serialize_item(item):
         "location": item.location,
         "expires_on": item.expires_on.isoformat() if item.expires_on else None,
     }
+
+
+@require_http_methods(["GET"])
+@authenticated
+def stock(request):
+    filters = StockFilterForm(request.GET)
+    if not filters.is_valid():
+        return api_error("库存查询条件有误。", errors=filters.errors.get_json_data())
+    return JsonResponse(stock_page(**filters.cleaned_data))
+
+
+@require_http_methods(["GET"])
+@authenticated
+def locations(request):
+    return JsonResponse({"results": list(StorageLocation.objects.values("id", "code", "name", "is_active"))})
+
+
+@require_http_methods(["POST"])
+@authenticated
+def inbound(request):
+    try:
+        batch, created = record_inbound(request.user, parse_json(request))
+    except ValueError as error:
+        return api_error(str(error))
+    except PermissionDenied:
+        return api_error("当前账号没有入库登记权限。", status=403)
+    except InboundConflict as error:
+        return api_error(error.messages[0], status=409)
+    except ValidationError as error:
+        return api_error("；".join(error.messages), fields=getattr(error, "message_dict", {}))
+    return JsonResponse({
+        "batch_code": batch.code, "created": created, "item_id": batch.item_id,
+        "location_id": batch.location_id, "quantity": format(batch.quantity, ".2f"),
+        "source_type": batch.source_type,
+    }, status=201 if created else 200)
 
 
 @require_http_methods(["GET", "POST"])

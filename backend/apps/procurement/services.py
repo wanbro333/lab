@@ -10,7 +10,7 @@ from django.utils import timezone
 from apps.inventory.models import Item, StockBatch, StockMovement, StorageLocation
 from .models import PurchaseOrder, PurchaseOrderLine, Receipt, ReceiptLine
 
-
+#内部函数，权限核验
 def _require_permission(actor, operation, model):
     if (
         not actor.is_authenticated or not actor.is_active or not actor.is_staff
@@ -122,6 +122,8 @@ def post_receipt(receipt_id, actor):
         item = Item.objects.get(pk=purchase_line.item_id)
         batch = StockBatch.objects.create(
             code=f"B{line.pk:010d}",
+            source_type=StockBatch.Source.RECEIPT,
+            registered_by=actor,
             item_id=purchase_line.item_id,
             location_id=line.location_id,
             receipt_line=line,

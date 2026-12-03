@@ -17,31 +17,14 @@ const modules = [
   {
     to: '/inventory',
     icon: 'inventory',
-    title: '器材与材料',
-    text: '查找物品、核对位置，建立实验室的第一本台账。',
-    state: '已开放',
-    ready: true,
+    title: '库存查询',
+    text: '查看物品总在库量及各库位数量。',
   },
   {
-    to: '/procurement',
-    icon: 'procurement',
-    title: '采购管理',
-    text: '从采购申请到订单，集中记录每一次采购需求。',
-    state: '规划中',
-  },
-  {
-    to: '/receipts',
+    to: '/inbound',
     icon: 'receipts',
-    title: '收货入库',
-    text: '关联采购、登记批次，让物品去向清晰可查。',
-    state: '规划中',
-  },
-  {
-    to: '/assistant',
-    icon: 'assistant',
-    title: '智能问答',
-    text: '用自然语言查询信息，预留实验室助手入口。',
-    state: '规划中',
+    title: '入库登记',
+    text: '登记启用时的实物数量，或补充新到物品。',
   },
 ]
 </script>
@@ -56,7 +39,7 @@ const modules = [
       </h1>
       <p>器材、材料与团队协作，在同一处有序开展。</p>
       <RouterLink to="/inventory" class="button">
-        打开物品台账
+        查询库存
         <AppIcon name="arrow" />
       </RouterLink>
     </div>
@@ -92,12 +75,10 @@ const modules = [
       <RouterLink v-for="item in modules" :key="item.to" :to="item.to" class="module-card">
         <div class="module-top">
           <AppIcon :name="item.icon" />
-          <span class="badge" :class="{ success: item.ready }">{{ item.state }}</span>
         </div>
         <h3>{{ item.title }}</h3>
         <p>{{ item.text }}</p>
-        <span class="module-link">
-          {{ item.ready ? '进入台账' : '查看规划' }}
+        <span class="module-link" aria-hidden="true">
           <AppIcon name="arrow" />
         </span>
       </RouterLink>

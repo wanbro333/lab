@@ -3,7 +3,7 @@ from django.utils import timezone
 from django.core.validators import MinValueValidator
 from django.db import models
 
-
+#物品数据模型
 class Item(models.Model):
     class Kind(models.TextChoices):
         EQUIPMENT = "equipment", "器材"
@@ -35,6 +35,8 @@ class Item(models.Model):
     def __str__(self):
         return f"{self.code} · {self.name}"
 
+
+#库位（存放位置）数据模型
 class StorageLocation(models.Model):
     code = models.CharField("库位编码", max_length=40, unique=True)
     name = models.CharField("库位名称", max_length=100)
@@ -53,9 +55,19 @@ class StorageLocation(models.Model):
         return f"{self.code} · {self.name}"
 
 
-# 每条正式收货明细对应一个内部批次；余额仅由业务服务维护。
+# 确认一次入库生成一个批次。当前余额由库存服务维护。
 class StockBatch(models.Model):
+    class Source(models.TextChoices):
+        RECEIPT = "receipt", "采购收货"
+        OPENING = "opening", "期初入库"
+        DIRECT = "direct", "后续入库"
+
     code = models.CharField("内部批次号", max_length=40, unique=True)
+    source_type = models.CharField("来源", max_length=12, choices=Source.choices, default=Source.RECEIPT)
+    registered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="registered_stock_batches", verbose_name="入库登记人",
+    )
     item = models.ForeignKey(
         "inventory.Item", on_delete=models.PROTECT,
         related_name="stock_batches", verbose_name="物品",
@@ -66,7 +78,7 @@ class StockBatch(models.Model):
     )
     receipt_line = models.OneToOneField(
         "procurement.ReceiptLine", on_delete=models.PROTECT,
-        related_name="stock_batch", verbose_name="来源收货明细",
+        related_name="stock_batch", verbose_name="来源收货明细", null=True, blank=True,
     )
     unit = models.CharField("计量单位快照", max_length=16)
     manufacturer_batch_no = models.CharField("厂家批号", max_length=80, blank=True)
@@ -83,7 +95,16 @@ class StockBatch(models.Model):
         ordering = ["code"]
         verbose_name = "库存批次"
         verbose_name_plural = "库存批次"
+        permissions = [("record_inbound", "登记期初和后续入库")]
         constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(source_type="receipt", receipt_line__isnull=False)
+                    | models.Q(source_type__in=["opening", "direct"], receipt_line__isnull=True,
+                               registered_by__isnull=False)
+                ),
+                name="stock_batch_source_valid",
+            ),
             models.CheckConstraint(
                 condition=models.Q(quantity__gte=0),
                 name="stock_batch_quantity_nonnegative",
@@ -101,7 +122,7 @@ class StockBatch(models.Model):
     def __str__(self):
         return self.code
 
-
+#库存流水，检查库存量变动的数据模型，包括采购收货入库等，出库归还还未增加。
 class StockMovement(models.Model):
     class Kind(models.TextChoices):
         RECEIPT = "receipt", "采购入库"

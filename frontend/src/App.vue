@@ -8,10 +8,8 @@ const route = useRoute()
 const error = ref('')
 const links = [
   ['/', '工作台', 'home'],
-  ['/inventory', '器材与材料', 'inventory'],
-  ['/procurement', '采购管理', 'procurement'],
-  ['/receipts', '收货入库', 'receipts'],
-  ['/assistant', '智能问答', 'assistant'],
+  ['/inventory', '库存查询', 'inventory'],
+  ['/inbound', '入库登记', 'receipts'],
   ['/profile', '个人中心', 'profile'],
 ]
 async function logout() {
@@ -48,11 +46,6 @@ async function logout() {
         >
           <AppIcon :name="icon" />
           <span>{{ label }}</span>
-          <span
-            v-if="['procurement', 'receipts', 'assistant'].includes(icon)"
-            class="nav-dot"
-            title="规划中"
-          ></span>
         </RouterLink>
       </nav>
       <div class="sidebar-note">
