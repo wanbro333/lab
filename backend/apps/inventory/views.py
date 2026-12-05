@@ -31,13 +31,14 @@ def stock(request):
     filters = StockFilterForm(request.GET)
     if not filters.is_valid():
         return api_error("库存查询条件有误。", errors=filters.errors.get_json_data())
-    return JsonResponse(stock_page(**filters.cleaned_data))
+    return JsonResponse(stock_page(research_group_id=request.user.active_research_group_id, **filters.cleaned_data))
 
 
 @require_http_methods(["GET"])
 @authenticated
 def locations(request):
-    return JsonResponse({"results": list(StorageLocation.objects.values("id", "code", "name", "is_active"))})
+    records = StorageLocation.objects.filter(research_group_id=request.user.active_research_group_id)
+    return JsonResponse({"results": list(records.values("id", "code", "name", "is_active"))})
 
 
 @require_http_methods(["POST"])
@@ -63,14 +64,15 @@ def inbound(request):
 @require_http_methods(["GET", "POST"])
 @authenticated
 def items(request):
+    group_id = request.user.active_research_group_id
     if request.method == "POST":
-        if not request.user.is_staff:
+        if not request.user.is_staff or group_id is None:
             return api_error("当前账号可查看物品，新增需要管理员权限。", status=403)
         try:
             data = parse_json(request)
         except ValueError as error:
             return api_error(str(error))
-        form = ItemForm(data)
+        form = ItemForm(data, instance=Item(research_group_id=group_id))
         if not form.is_valid():
             return api_error("请检查输入内容。", errors=form.errors.get_json_data())
         try:
@@ -90,7 +92,7 @@ def items(request):
     except ValueError:
         return api_error("页码必须为正整数。")
     query = request.GET.get("q", "").strip()[:100]
-    records = Item.objects.all()
+    records = Item.objects.filter(research_group_id=group_id)
     if kind:
         records = records.filter(kind=kind)
     if query:

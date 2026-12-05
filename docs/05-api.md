@@ -8,8 +8,10 @@
 | --- | --- | --- |
 | GET | `/api/health/` | 公开；连接数据库执行 SELECT 1，成功 200，数据库不可用 503 |
 | GET | `/api/auth/csrf/` | 公开；设置 CSRF Cookie，返回 `csrfToken` |
+| GET | `/api/auth/colleges/` | 公开，返回已启用学院的 `id` 和 `name` |
+| GET | `/api/auth/colleges/<college_id>/research-groups/` | 公开，返回所选学院已启用的课题组。学院不存在或停用返回 404，无可选组返回空列表 |
 | GET | `/api/auth/me/` | 返回当前登录状态，未登录也是 200 |
-| POST | `/api/auth/login/` | CSRF 必需；用户名与密码，成功建立 Session |
+| POST | `/api/auth/login/` | 需要 CSRF。验证账号密码、学院和课题组归属，通过后建立 Session |
 | POST | `/api/auth/logout/` | CSRF 必需；销毁当前 Session |
 | GET | `/api/inventory/items/` | 需要登录；查询列表 |
 | POST | `/api/inventory/items/` | 登录且 `is_staff`；新增物品，成功 201 |
@@ -21,14 +23,18 @@
 
 ## 登录及 Cookie
 
+1. 打开登录页时请求学院列表。返回形如 `{"results":[{"id":2,"name":"智能科学与技术学院"}]}`。
+2. 选中学院后，清空旧的课题组选项，再用选中的学院 ID 请求组列表。例如 `GET /api/auth/colleges/2/research-groups/` 返回 `{"results":[{"id":2,"name":"课题组一"}]}`。各环境的 ID 由数据库生成。
+3. 同源请求 `GET /api/auth/csrf/`，将返回的 `csrfToken` 放进 `X-CSRFToken`，连同 Cookie 提交 `POST /api/auth/login/`。两个 ID 使用选项返回的 JSON 整数。示例请求如下。
+
 ```json
-{"username": "你自己的账号", "password": "你自己的密码"}
+{"username":"你的账号","password":"你的密码","college_id":2,"research_group_id":2}
 ```
 
-`me` 和成功登录返回：
+缺少选项或 ID 类型错误返回 400。密码错误、所选归属不匹配或账号、课题组、学院已停用，统一返回 401。缺少有效 CSRF 返回 403。成功后，浏览器保存会话 Cookie。`GET /api/auth/me/` 和登录成功使用同一响应结构。
 
 ```json
-{"authenticated": true, "user": {"username": "lab_dev", "display_name": "开发管理员", "is_staff": true, "can_record_inbound": true}}
+{"authenticated":true,"user":{"username":"zhangsan","display_name":"张三","college":{"id":2,"name":"智能科学与技术学院"},"research_group":{"id":2,"name":"课题组一"},"is_staff":false,"can_record_inbound":false}}
 ```
 
 未登录返回 `{"authenticated": false, "user": null}`。所有写请求携带 `X-CSRFToken` 与同源 Cookie；登录会轮换 CSRF token，所以客户端在每次写操作前重新获取。项目已在 `api/client.js` 封装，不在业务组件里重复实现。

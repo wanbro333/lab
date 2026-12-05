@@ -1,0 +1,13 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+  <p>每份名单导入一个课题组。用户名必填，显示名称和邮箱可以留空。</p>
+  <p><a href="?template=1" download>下载 CSV 模板</a></p>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <p>遇到重名或格式错误时，整份名单会退回。导入成功后，请在用户详情中为成员设置密码。</p>
+    <input type="submit" value="确认导入">
+    <a href="{% url 'admin:accounts_user_changelist' %}">返回用户列表</a>
+  </form>
+{% endblock %}

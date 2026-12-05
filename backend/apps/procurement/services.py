@@ -20,11 +20,19 @@ def _require_permission(actor, operation, model):
         raise PermissionDenied("当前账号没有执行此操作的权限。")
 
 
+def _check_order_group(order, actor):
+    if not actor.is_superuser and actor.active_research_group_id != order.research_group_id:
+        raise PermissionDenied("只能处理本课题组的采购和收货。")
+    if not order.research_group.is_active or not order.research_group.college.is_active:
+        raise ValidationError("请先核对并启用采购单的所属学院和课题组。")
+
+
 @transaction.atomic
 def approve_purchase_order(order_id, actor):
     """本阶段管理员单级批准：返回 (采购单, 是否刚完成批准)。"""
     _require_permission(actor, "approve_purchaseorder", "purchaseorder")
     order = PurchaseOrder.objects.select_for_update().get(pk=order_id)
+    _check_order_group(order, actor)
     if order.status == PurchaseOrder.Status.APPROVED:
         return order, False
     if order.status not in (
@@ -59,6 +67,7 @@ def post_receipt(receipt_id, actor):
         pk=receipt_id
     )
     order = PurchaseOrder.objects.select_for_update().get(pk=order_id)
+    _check_order_group(order, actor)
     receipt = Receipt.objects.select_for_update().get(pk=receipt_id)
     if receipt.purchase_order_id != order.pk:
         raise ValidationError("采购单关联已变化，请刷新后重试。")
@@ -92,6 +101,9 @@ def post_receipt(receipt_id, actor):
         line.full_clean()
         if line.purchase_line_id not in purchase_lines:
             raise ValidationError(f"第 {line.line_no} 行采购明细不属于本采购单。")
+        if (locations[line.location_id].research_group_id != order.research_group_id
+                or purchase_lines[line.purchase_line_id].item.research_group_id != order.research_group_id):
+            raise ValidationError(f"第 {line.line_no} 行物品或库位与采购单所属课题组不一致。")
         if not locations[line.location_id].is_active:
             raise ValidationError(f"第 {line.line_no} 行库位已停用。")
         if line.expires_on and line.expires_on < timezone.localdate():

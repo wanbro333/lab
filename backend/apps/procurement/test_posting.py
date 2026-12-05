@@ -13,6 +13,7 @@ from django.test import Client, TestCase, TransactionTestCase
 from django.utils import timezone
 
 from apps.inventory.models import Item, StorageLocation, StockBatch, StockMovement
+from apps.accounts.models import College, ResearchGroup
 from .models import Supplier, PurchaseOrder, PurchaseOrderLine, Receipt, ReceiptLine
 from .services import approve_purchase_order, post_receipt
 
@@ -20,19 +21,20 @@ from .services import approve_purchase_order, post_receipt
 class PostingFixtures:
     def setUp(self):
         self.sequence = 0
+        self.group = ResearchGroup.objects.create(college=College.objects.create(name="采购测试学院"), name="测试组")
         self.actor = get_user_model().objects.create_user(
-            username="posting-admin", is_staff=True, is_superuser=True,
+            username="posting-admin", is_staff=True, is_superuser=True, research_group=self.group,
         )
         self.supplier = Supplier.objects.create(code="S1", name="供应商")
         self.item = Item.objects.create(
-            code="I1", name="材料", kind="material", unit="瓶", quantity=17,
+            code="I1", name="材料", kind="material", unit="瓶", quantity=17, research_group=self.group,
         )
-        self.location = StorageLocation.objects.create(code="L1", name="一号柜")
+        self.location = StorageLocation.objects.create(code="L1", name="一号柜", research_group=self.group)
 
     def make_order(self, quantity="10.00", approved=True):
         self.sequence += 1
         order = PurchaseOrder.objects.create(
-            code=f"PO-{self.sequence}", supplier=self.supplier, created_by=self.actor,
+            code=f"PO-{self.sequence}", supplier=self.supplier, created_by=self.actor, research_group=self.group,
         )
         line = PurchaseOrderLine.objects.create(
             order=order, item=self.item, line_no=1,
@@ -172,7 +174,7 @@ class PostingTests(PostingFixtures, TestCase):
         self.assert_no_posting(receipt)
 
     def test_unauthorized_staff_cannot_approve_or_post(self):
-        user = get_user_model().objects.create_user(username="staff-only", is_staff=True)
+        user = get_user_model().objects.create_user(username="staff-only", is_staff=True, research_group=self.group)
         order, line = self.make_order(approved=False)
         receipt = self.make_receipt(order, line)
         with self.assertRaises(PermissionDenied):
@@ -183,7 +185,7 @@ class PostingTests(PostingFixtures, TestCase):
 
     def test_empty_order_cannot_be_approved(self):
         order = PurchaseOrder.objects.create(
-            code="EMPTY", supplier=self.supplier, created_by=self.actor,
+            code="EMPTY", supplier=self.supplier, created_by=self.actor, research_group=self.group,
         )
         with self.assertRaises(ValidationError):
             approve_purchase_order(order.pk, self.actor)

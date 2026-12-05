@@ -11,7 +11,8 @@ class InboundConflict(ValidationError):
 
 @transaction.atomic
 def record_inbound(actor, payload):
-    if not actor.has_perm("inventory.record_inbound"):
+    group_id = actor.active_research_group_id
+    if group_id is None or not actor.has_perm("inventory.record_inbound"):
         raise PermissionDenied
     form = InboundForm(payload)
     if not form.is_valid():
@@ -19,8 +20,8 @@ def record_inbound(actor, payload):
     data = form.cleaned_data
     # 采购确认也先锁库位再创建批次。相同库位的检查与写入顺序执行。
     try:
-        location = StorageLocation.objects.select_for_update().get(pk=data["location_id"])
-        item = Item.objects.select_for_update().get(pk=data["item_id"])
+        location = StorageLocation.objects.select_for_update().get(pk=data["location_id"], research_group_id=group_id)
+        item = Item.objects.select_for_update().get(pk=data["item_id"], research_group_id=group_id)
     except (Item.DoesNotExist, StorageLocation.DoesNotExist):
         raise ValidationError("物品或库位不存在。") from None
 

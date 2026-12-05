@@ -7,6 +7,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.inventory.models import Item
+from apps.accounts.models import ResearchGroup
 
 
 class Command(BaseCommand):
@@ -14,10 +15,18 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--create-user", action="store_true")
+        parser.add_argument("--research-group-id", type=int, help="接收新示例记录的已启用课题组 ID")
 
     def handle(self, *args, **options):
         if not settings.DEBUG:
             raise CommandError("示例初始化仅允许在 DJANGO_DEBUG=true 的本地环境执行。")
+        groups = ResearchGroup.objects.filter(is_active=True, college__is_active=True)
+        if options["research_group_id"] is None:
+            group = groups.filter(college__name="智能科学与技术学院", name="课题组一").first()
+        else:
+            group = groups.filter(pk=options["research_group_id"]).first()
+        if group is None:
+            raise CommandError("请先执行 migrate，或用 --research-group-id 指定已启用的课题组。")
         examples = [
             (
                 "DEMO-E001",
@@ -60,6 +69,7 @@ class Command(BaseCommand):
             Item.objects.get_or_create(
                 code=code,
                 defaults=dict(
+                    research_group=group,
                     name=name,
                     kind=kind,
                     specification=specification,
@@ -83,7 +93,7 @@ class Command(BaseCommand):
                 encoding="utf-8",
             )
             User.objects.create_superuser(
-                username="lab_dev", password=password, display_name="开发管理员"
+                username="lab_dev", password=password, display_name="开发管理员", research_group=group,
             )
             self.stdout.write(
                 self.style.SUCCESS(f"开发账号已创建，凭据保存在 {credential_path}")

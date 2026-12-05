@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.utils import timezone
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -10,6 +11,9 @@ class Item(models.Model):
         MATERIAL = "material", "材料"
 
     code = models.CharField("编号", max_length=40, unique=True)
+    research_group = models.ForeignKey(
+        "accounts.ResearchGroup", on_delete=models.PROTECT, related_name="items", verbose_name="所属课题组",
+    )
     name = models.CharField("名称", max_length=100)
     kind = models.CharField("类型", max_length=16, choices=Kind.choices)
     specification = models.CharField("规格", max_length=120, blank=True)
@@ -38,6 +42,9 @@ class Item(models.Model):
 
 #库位（存放位置）数据模型
 class StorageLocation(models.Model):
+    research_group = models.ForeignKey(
+        "accounts.ResearchGroup", on_delete=models.PROTECT, related_name="locations", verbose_name="所属课题组",
+    )
     code = models.CharField("库位编码", max_length=40, unique=True)
     name = models.CharField("库位名称", max_length=100)
     remark = models.TextField("备注", blank=True)
@@ -118,6 +125,17 @@ class StockBatch(models.Model):
                 name="stock_batch_expiry_valid",
             ),
         ]
+
+    def clean(self):
+        super().clean()
+        try:
+            group_id = self.item.research_group_id
+            location_group_id = self.location.research_group_id
+        except ObjectDoesNotExist:
+            # Individual FK fields report missing or invalid values in full_clean().
+            return
+        if group_id != location_group_id:
+            raise ValidationError({"location": "库位与物品必须属于同一课题组。"})
 
     def __str__(self):
         return self.code

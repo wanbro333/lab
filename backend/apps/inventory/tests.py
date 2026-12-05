@@ -6,19 +6,22 @@ from django.db import DatabaseError
 from django.test import Client, TestCase
 
 from .models import Item
+from apps.accounts.models import College, ResearchGroup
 
 
 class ApiTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        cls.group = ResearchGroup.objects.create(college=College.objects.create(name="测试学院"), name="测试组")
         cls.admin = get_user_model().objects.create_user(
-            "admin", password="test-pass-only", is_staff=True
+            "admin", password="test-pass-only", is_staff=True, research_group=cls.group
         )
         cls.member = get_user_model().objects.create_user(
-            "member", password="test-pass-only"
+            "member", password="test-pass-only", research_group=cls.group
         )
         Item.objects.create(
             code="EQ-001",
+            research_group=cls.group,
             name="示波器",
             kind="equipment",
             unit="台",
@@ -26,7 +29,7 @@ class ApiTests(TestCase):
             location="A101",
         )
         Item.objects.create(
-            code="MT-001", name="实验线", kind="material", unit="根", quantity="12.50"
+            code="MT-001", name="实验线", kind="material", unit="根", quantity="12.50", research_group=cls.group
         )
 
     def payload(self, **changes):
@@ -127,7 +130,10 @@ class ApiTests(TestCase):
 
     def test_login_logout_with_real_csrf(self):
         browser = Client(enforce_csrf_checks=True)
-        credentials = json.dumps({"username": "admin", "password": "test-pass-only"})
+        credentials = json.dumps({
+            "username": "admin", "password": "test-pass-only",
+            "college_id": self.group.college_id, "research_group_id": self.group.pk,
+        })
         self.assertEqual(
             browser.post(
                 "/api/auth/login/", credentials, content_type="application/json"
@@ -179,14 +185,19 @@ class ApiTests(TestCase):
             {"username": [], "password": "x"},
         ]:
             response = self.client.post(
-                "/api/auth/login/", json.dumps(payload), content_type="application/json"
+                "/api/auth/login/",
+                json.dumps({**payload, "college_id": self.group.college_id, "research_group_id": self.group.pk}),
+                content_type="application/json",
             )
             self.assertIn(response.status_code, [400, 401])
         self.member.is_active = False
         self.member.save()
         response = self.client.post(
             "/api/auth/login/",
-            json.dumps({"username": "member", "password": "test-pass-only"}),
+            json.dumps({
+                "username": "member", "password": "test-pass-only",
+                "college_id": self.group.college_id, "research_group_id": self.group.pk,
+            }),
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 401)
