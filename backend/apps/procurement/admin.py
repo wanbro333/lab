@@ -1,9 +1,10 @@
 from django.contrib import admin, messages
+from apps.accounts.admin_scope import GroupOwnedAdmin, GroupScopedAdminMixin
 from django.contrib.admin.utils import unquote
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 
-from .forms import ReceiptLineFormSet
+from .forms import PurchaseOrderLineFormSet, ReceiptLineFormSet
 from .models import Supplier, PurchaseOrder, PurchaseOrderLine, Receipt, ReceiptLine
 from .services import approve_purchase_order, post_receipt
 
@@ -30,7 +31,9 @@ class DraftInlineMixin:
         return self._editable(obj) and super().has_delete_permission(request, obj)
 
 
-class PurchaseOrderLineInline(DraftInlineMixin, admin.TabularInline):
+class PurchaseOrderLineInline(DraftInlineMixin, GroupScopedAdminMixin, admin.TabularInline):
+    group_lookup = "order__research_group_id"
+    formset = PurchaseOrderLineFormSet
     model = PurchaseOrderLine
     extra = 1
     fields = ["line_no", "item", "quantity", "unit_price", "amount_display", "remark"]
@@ -71,7 +74,8 @@ class DraftDocumentAdmin(admin.ModelAdmin):
 
 
 @admin.register(PurchaseOrder)
-class PurchaseOrderAdmin(DraftDocumentAdmin):
+class PurchaseOrderAdmin(GroupOwnedAdmin, DraftDocumentAdmin):
+    ownership_relations = ("lines", "receipts")
     inlines = [PurchaseOrderLineInline]
     list_display = ["code", "supplier", "ordered_on", "expected_on", "status", "created_by"]
     search_fields = ["code", "supplier__name"]
@@ -107,7 +111,8 @@ class PurchaseOrderAdmin(DraftDocumentAdmin):
         super().save_model(request, obj, form, change)
 
 
-class ReceiptLineInline(DraftInlineMixin, admin.TabularInline):
+class ReceiptLineInline(DraftInlineMixin, GroupScopedAdminMixin, admin.TabularInline):
+    group_lookup = "receipt__purchase_order__research_group_id"
     model = ReceiptLine
     formset = ReceiptLineFormSet
     extra = 1
@@ -118,7 +123,8 @@ class ReceiptLineInline(DraftInlineMixin, admin.TabularInline):
 
 
 @admin.register(Receipt)
-class ReceiptAdmin(DraftDocumentAdmin):
+class ReceiptAdmin(GroupScopedAdminMixin, DraftDocumentAdmin):
+    group_lookup = "purchase_order__research_group_id"
     inlines = [ReceiptLineInline]
     list_display = ["code", "purchase_order", "received_on", "status", "received_by"]
     search_fields = ["code", "purchase_order__code"]

@@ -30,8 +30,8 @@ def get_items_with_stock(records=None, *, by_location=False, location_id=None):
     )
 
 
-def stock_page(*, item_id, location_id, kind, q, page):
-    records = Item.objects.order_by("code")
+def stock_page(*, research_group_id, item_id, location_id, kind, q, page):
+    records = Item.objects.filter(research_group_id=research_group_id).order_by("code")
     if item_id:
         records = records.filter(pk=item_id)
     if kind:

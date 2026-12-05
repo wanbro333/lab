@@ -1,6 +1,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
@@ -36,6 +37,9 @@ class PurchaseOrder(models.Model):
         CANCELLED = "cancelled", "已取消"
 
     code = models.CharField("采购单号", max_length=40, unique=True)
+    research_group = models.ForeignKey(
+        "accounts.ResearchGroup", on_delete=models.PROTECT, related_name="purchase_orders", verbose_name="所属课题组",
+    )
 
     supplier = models.ForeignKey(
         "procurement.Supplier",
@@ -161,6 +165,16 @@ class PurchaseOrderLine(models.Model):
             Decimal("0.01"),
             rounding=ROUND_HALF_UP,
         )
+
+    def clean(self):
+        super().clean()
+        try:
+            order_group_id = self.order.research_group_id
+            item_group_id = self.item.research_group_id
+        except ObjectDoesNotExist:
+            return
+        if order_group_id and order_group_id != item_group_id:
+            raise ValidationError({"item": "采购物品必须属于采购单的课题组。"})
 
     def __str__(self):
         return f"{self.order.code} / 第{self.line_no}行"

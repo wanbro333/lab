@@ -10,6 +10,7 @@ from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 
 from apps.procurement.services import post_receipt
+from apps.accounts.models import College, ResearchGroup
 from apps.procurement.test_posting import PostingFixtures
 
 from .models import Item, StockBatch, StockMovement, StorageLocation
@@ -18,11 +19,12 @@ from .services import InboundConflict, record_inbound
 
 class InboundData:
     def setUp(self):
-        self.actor = get_user_model().objects.create_user(username="keeper")
+        self.group = ResearchGroup.objects.create(college=College.objects.create(name="测试学院"), name="测试组")
+        self.actor = get_user_model().objects.create_user(username="keeper", research_group=self.group)
         self.actor.user_permissions.add(Permission.objects.get(codename="record_inbound"))
-        self.item = Item.objects.create(code="E", name="烧杯", kind="equipment", unit="个", quantity=13)
-        self.a = StorageLocation.objects.create(code="A", name="一号柜")
-        self.b = StorageLocation.objects.create(code="B", name="二号柜")
+        self.item = Item.objects.create(code="E", name="烧杯", kind="equipment", unit="个", quantity=13, research_group=self.group)
+        self.a = StorageLocation.objects.create(code="A", name="一号柜", research_group=self.group)
+        self.b = StorageLocation.objects.create(code="B", name="二号柜", research_group=self.group)
 
     def payload(self, **overrides):
         return {"item_id": self.item.pk, "location_id": self.a.pk, "source_type": "opening",
@@ -61,7 +63,7 @@ class InboundApiTests(InboundData, TestCase):
         self.assertEqual(self.post(self.payload()).status_code, 401)
         for path in ("stock", "locations"):
             self.assertEqual(self.client.get(f"/api/inventory/{path}/").status_code, 401)
-        user = get_user_model().objects.create_user(username="reader")
+        user = get_user_model().objects.create_user(username="reader", research_group=self.group)
         self.client.force_login(user)
         self.assertEqual(self.client.get("/api/inventory/stock/").status_code, 200)
         self.assertEqual(len(self.client.get("/api/inventory/locations/").json()["results"]), 2)
